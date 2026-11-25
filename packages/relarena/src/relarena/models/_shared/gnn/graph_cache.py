@@ -25,6 +25,19 @@ if TYPE_CHECKING:
     from relbench.base import Database
 
 
+def _free_gpu() -> None:
+    """Release cached CUDA memory (no-op without torch or CUDA)."""
+    import gc
+
+    gc.collect()
+    try:
+        import torch
+    except ImportError:
+        return
+    if torch.cuda.is_available():
+        torch.cuda.empty_cache()
+
+
 class DBGraphCache:
     """Memoize one database/variant graph (one payload at a time)."""
 
@@ -44,6 +57,10 @@ class DBGraphCache:
         """Return the graph for the database identity and optional variant."""
         key = (id(db), variant)
         if key != self._key or self._value is None:
+            # Free the old graph before building the new one, so two graphs
+            # are never on the GPU at once (rel-trial OOMs on 24 GB otherwise).
+            self._value = self._db = self._key = None
+            _free_gpu()
             self._value = build()
             self._key = key
             # Hold the database itself, not just its `id()`: a released database
