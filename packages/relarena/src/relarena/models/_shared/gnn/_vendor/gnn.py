@@ -173,12 +173,15 @@ class Model(torch.nn.Module):
         for node_type, embedding in self.embedding_dict.items():
             x_dict[node_type] = x_dict[node_type] + embedding(batch[node_type].n_id)
 
-        x_dict = self.gnn(
+        out_dict = self.gnn(
             x_dict,
             batch.edge_index_dict,
             batch.num_sampled_nodes_dict,
             batch.num_sampled_edges_dict,
         )
+        # Node types without incoming edges get no messages (HeteroConv drops
+        # them): keep their encoding, so an isolated entity uses its own features.
+        x_dict = {**x_dict, **out_dict}
 
         return self.head(x_dict[entity_table][: seed_time.size(0)])
 
